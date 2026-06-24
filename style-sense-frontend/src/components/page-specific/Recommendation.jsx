@@ -1,8 +1,12 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 
 const STORAGE_KEY = 'stylesense_recommendations';
+
+/** Returns true only if the URL is a valid, usable image URL */
+const isValidImageUrl = (url) =>
+  typeof url === 'string' && url.trim() !== '' && url.startsWith('http');
 
 export const Recommendation = () => {
   const navigate = useNavigate();
@@ -10,14 +14,42 @@ export const Recommendation = () => {
   const [error, setError] = useState(false);
   const [imagesReady, setImagesReady] = useState(false);
   const [fromCache, setFromCache] = useState(false);
+  // Track which images successfully loaded vs failed
+  const [loadedImages, setLoadedImages] = useState(new Set());
+  const [failedImages, setFailedImages] = useState(new Set());
+  const fetchedRef = useRef(false);
+
+  /** Clean raw API/cache data: drop entries with no name, fix bad URLs */
+  const sanitize = (data) => {
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter(
+        (rec) =>
+          rec &&
+          typeof rec.hairstyleName === 'string' &&
+          rec.hairstyleName.trim() !== ''
+      )
+      .map((rec) => ({
+        ...rec,
+        hairstyleImageUrl: isValidImageUrl(rec.hairstyleImageUrl)
+          ? rec.hairstyleImageUrl
+          : null,
+        beardStyleImageUrl: isValidImageUrl(rec.beardStyleImageUrl)
+          ? rec.beardStyleImageUrl
+          : null,
+      }));
+  };
 
   useEffect(() => {
+    if (fetchedRef.current) return;
+    fetchedRef.current = true;
+
     // Try loading from localStorage first
     const cached = localStorage.getItem(STORAGE_KEY);
     if (cached) {
       try {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        const parsed = sanitize(JSON.parse(cached));
+        if (parsed.length > 0) {
           setRecommendations(parsed);
           setFromCache(true);
           return;
@@ -31,9 +63,10 @@ export const Recommendation = () => {
     const fetchRecommendation = async () => {
       try {
         const res = await api.get('/api/ai/get-recommendations');
-        setRecommendations(res.data);
-        // Save to localStorage
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
+        const clean = sanitize(res.data);
+        setRecommendations(clean);
+        // Save sanitized data to localStorage
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
       } catch {
         setError(true);
       }
@@ -60,18 +93,26 @@ export const Recommendation = () => {
 
     let loadedCount = 0;
     const totalImages = imageUrls.length;
+    const successSet = new Set();
+    const failSet = new Set();
 
     imageUrls.forEach((url) => {
       const img = new Image();
       img.onload = () => {
+        successSet.add(url);
         loadedCount++;
         if (loadedCount >= totalImages) {
+          setLoadedImages(successSet);
+          setFailedImages(failSet);
           setImagesReady(true);
         }
       };
       img.onerror = () => {
+        failSet.add(url);
         loadedCount++;
         if (loadedCount >= totalImages) {
+          setLoadedImages(successSet);
+          setFailedImages(failSet);
           setImagesReady(true);
         }
       };
@@ -79,7 +120,11 @@ export const Recommendation = () => {
     });
 
     // Safety timeout — show after 8s max even if images are slow
-    const timeout = setTimeout(() => setImagesReady(true), 8000);
+    const timeout = setTimeout(() => {
+      setLoadedImages(successSet);
+      setFailedImages(failSet);
+      setImagesReady(true);
+    }, 8000);
     return () => clearTimeout(timeout);
   }, [recommendations]);
 
@@ -89,14 +134,14 @@ export const Recommendation = () => {
     }
   }, [recommendations, preloadImages]);
 
-  const handleImgError = (e) => {
-    e.target.style.display = 'none';
-  };
-
   const handleNewAnalysis = () => {
     localStorage.removeItem(STORAGE_KEY);
     navigate('/features-form');
   };
+
+  /** Only show an image if it has a valid URL AND it successfully preloaded */
+  const shouldShowImage = (url) =>
+    isValidImageUrl(url) && loadedImages.has(url) && !failedImages.has(url);
 
   if (error) {
     return (
@@ -152,26 +197,28 @@ export const Recommendation = () => {
               <div>
                 <p className="rec-section-label">Hairstyle</p>
                 <h3 className="rec-style-name">{rec.hairstyleName}</h3>
-                <p className="rec-style-desc">{rec.hairstyleDescription}</p>
-                {rec.hairstyleImageUrl && (
+                <p className="rec-style-desc" style={!shouldShowImage(rec.hairstyleImageUrl) ? { marginBottom: 0 } : undefined}>
+                  {rec.hairstyleDescription}
+                </p>
+                {shouldShowImage(rec.hairstyleImageUrl) && (
                   <img
                     src={rec.hairstyleImageUrl}
                     alt={rec.hairstyleName}
                     className="rec-style-image"
-                    onError={handleImgError}
                   />
                 )}
               </div>
               <div>
                 <p className="rec-section-label">Beard Style</p>
                 <h3 className="rec-style-name">{rec.beardStyleName}</h3>
-                <p className="rec-style-desc">{rec.beardStyleDescription}</p>
-                {rec.beardStyleImageUrl && (
+                <p className="rec-style-desc" style={!shouldShowImage(rec.beardStyleImageUrl) ? { marginBottom: 0 } : undefined}>
+                  {rec.beardStyleDescription}
+                </p>
+                {shouldShowImage(rec.beardStyleImageUrl) && (
                   <img
                     src={rec.beardStyleImageUrl}
                     alt={rec.beardStyleName}
                     className="rec-style-image"
-                    onError={handleImgError}
                   />
                 )}
               </div>

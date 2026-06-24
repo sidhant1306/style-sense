@@ -1,0 +1,59 @@
+services: 
+  db:
+   image: postgres:16-alpine
+    container_name: stylesense_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - stylesense_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+
+  backend:
+    build:
+      context: ./Style-sense-backend
+      dockerfile: Dockerfile
+    container_name: stylesense_backend
+    restart: unless_stopped
+    depends_on:
+      db:
+        condition: service_health
+    env_file:
+      - .env
+    networks:
+      - stylesense_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+frontend:
+    build:
+      context: ./style-sense-frontend
+      dockerfile: Dockerfile
+    container_name: stylesense_frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    networks:
+      - stylesense_net
+
+volumes:
+  postgres_data:
+
+networks:
+  stylesense_net:
+    driver: bridge

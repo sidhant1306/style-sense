@@ -99,7 +99,10 @@ public class AiService {
 
         String userText = String.format(
                 "Recommend 4 unique hairstyle and beard combinations for: Face=%s, Skin=%s, Hair=%s, Length=%s, Height=%s, BeardColor=%s, BeardLength=%s. " +
-                        "For each, write a specific search engine prompt(only include boys hairstyles) for the hairstyle and beard style.",
+                        "For each recommendation, provide: " +
+                        "1) hairstyleImagePrompt: a short Google image search query for the hairstyle (e.g. 'textured crop hairstyle men') " +
+                        "2) beardStyleImagePrompt: a short Google image search query for the beard style (e.g. 'short stubble beard style men'). " +
+                        "Keep prompts concise (3-6 words) and highly searchable.",
                 f.getUserFaceShape(), f.getUserSkinTone(), f.getUserHairType(), f.getUserHairLength(),
                 f.getUserHeight(), f.getUserBeardColor(), f.getUserBeardLength()
         );
@@ -122,7 +125,15 @@ public class AiService {
                 String hairUrl = serperService.fetchImage(recommended.getHairstyleImagePrompt());
                 String beardUrl = serperService.fetchImage(recommended.getBeardStyleImagePrompt());
 
-                recommended.setHairstyleImageUrl(hairUrl);  // setting image url for each Ai-recommended hairstyle by fetching images from serper one by one
+                // Fallback: if the AI-generated prompt didn't find images, try with just the style name
+                if (hairUrl == null && recommended.getHairstyleName() != null) {
+                    hairUrl = serperService.fetchImage(recommended.getHairstyleName() + " hairstyle men");
+                }
+                if (beardUrl == null && recommended.getBeardStyleName() != null) {
+                    beardUrl = serperService.fetchImage(recommended.getBeardStyleName() + " beard style men");
+                }
+
+                recommended.setHairstyleImageUrl(hairUrl);
                 recommended.setBeardStyleImageUrl(beardUrl);
             }
         }

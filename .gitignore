@@ -16,3 +16,11 @@ frontend/.env
 .DS_Store
 .idea/
 *.iml
+
+
+.env
+Style-sense-backend/target/
+Style-sense-backend/.idea/
+style-sense-frontend/node_modules/
+style-sense-frontend/dist/
+*.jar

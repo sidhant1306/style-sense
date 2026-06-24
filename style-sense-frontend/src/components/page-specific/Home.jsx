@@ -7,12 +7,17 @@ export const Home = () => {
   const [hairstyles, setHairstyles] = useState([]);
   const [beardStyles, setBeardStyles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failedImages, setFailedImages] = useState(new Set());
   const navigate = useNavigate();
   const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 
   const formatName = (name) =>
     name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).toLowerCase()
       .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const handleImgError = (imageKey) => {
+    setFailedImages((prev) => new Set(prev).add(imageKey));
+  };
 
   useEffect(() => {
     const fetchStyles = async () => {
@@ -58,13 +63,15 @@ export const Home = () => {
 
         <p className="section-label">Hairstyles</p>
         <div className="lookbook-grid">
-          {hairstyles.map((style) => (
+          {hairstyles
+            .filter((style) => !failedImages.has(`hair-${style.hairstyleId}`))
+            .map((style) => (
             <div key={style.hairstyleId} className="lookbook-item">
               <img
                 src={`${baseURL}${style.imageUrl}`}
                 alt={style.hairstyleName}
                 className="lookbook-image"
-                onError={(e) => { e.target.style.display = 'none'; }}
+                onError={() => handleImgError(`hair-${style.hairstyleId}`)}
               />
               <p className="lookbook-name">{formatName(style.hairstyleName)}</p>
             </div>
@@ -73,13 +80,15 @@ export const Home = () => {
 
         <p className="section-label">Beard Styles</p>
         <div className="lookbook-grid">
-          {beardStyles.map((style) => (
+          {beardStyles
+            .filter((style) => !failedImages.has(`beard-${style.beardStyleId}`))
+            .map((style) => (
             <div key={style.beardStyleId} className="lookbook-item">
               <img
                 src={`${baseURL}${style.imageUrl}`}
                 alt={style.beardStyleName}
                 className="lookbook-image"
-                onError={(e) => { e.target.style.display = 'none'; }}
+                onError={() => handleImgError(`beard-${style.beardStyleId}`)}
               />
               <p className="lookbook-name">{formatName(style.beardStyleName)}</p>
             </div>
@@ -89,3 +98,4 @@ export const Home = () => {
     </div>
   );
 };
+

@@ -10,10 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpHeaders;
 
-import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 
 @Service
@@ -27,8 +26,24 @@ public class SerperService {
     }
 
     public String fetchImage(String searchQuery) {
-        String url = "https://google.serper.dev/images";
+        if (searchQuery == null || searchQuery.isBlank()) {
+            return null;
+        }
 
+        // First attempt with the original query
+        String result = doSearch(searchQuery);
+        if (result != null) {
+            return result;
+        }
+
+        // Retry with a simplified fallback query
+        String fallback = searchQuery.replaceAll("(?i)(for men|men's|male|boys|boy's)", "").trim() + " men's style";
+        System.out.println("Retrying with fallback query: " + fallback);
+        return doSearch(fallback);
+    }
+
+    private String doSearch(String searchQuery) {
+        String url = "https://google.serper.dev/images";
 
         HttpHeaders headers = new HttpHeaders();
         headers.add("X-API-KEY", apiKey.trim());
@@ -36,23 +51,27 @@ public class SerperService {
 
         Map<String, Object> body = new HashMap<>();
         body.put("q", searchQuery);
-        body.put("num", 1);
+        body.put("num", 5);
 
         HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
 
         try {
             ResponseEntity<SerperResponseList> response = restTemplateBuilder.build().postForEntity(url, request, SerperResponseList.class);
-            // the above line means: that fetch the list of serper responses and use url and use the request that we created above with body and the headers, and store it in the serperResponseList class
 
-            if(response.getBody() != null && response.getBody().images() != null && !response.getBody().images().isEmpty()) {
-                System.out.println("Image found: " + response.getBody().images().get(0).imageUrl());
-                return response.getBody().images().get(0).imageUrl();
-        }
-            System.out.println("No image found");
-            }catch (Exception e) {
+            if (response.getBody() != null && response.getBody().images() != null) {
+                List<SerperImageContent> images = response.getBody().images();
+                // Pick the first image that has a valid URL
+                for (SerperImageContent img : images) {
+                    if (img.imageUrl() != null && !img.imageUrl().isBlank()) {
+                        System.out.println("Image found: " + img.imageUrl());
+                        return img.imageUrl();
+                    }
+                }
+            }
+            System.out.println("No image found for query: " + searchQuery);
+        } catch (Exception e) {
             System.err.println("Serper API Error: " + e.getMessage());
         }
-        // now this function returns the list of url
-        return "No image found";
+        return null;
     }
 }
